@@ -10,7 +10,9 @@ namespace Rante.Apps.Packaging;
 /// <param name="Code">The code, for example manifest_invalid or path_traversal.</param>
 /// <param name="Message">A message for people.</param>
 /// <param name="Path">The file the problem is about, when there is one.</param>
-/// <param name="Field">The manifest field, for manifest_invalid.</param>
+/// <param name="Field">
+/// The manifest field, for manifest_invalid, permission_not_available and connect_host_not_allowed.
+/// </param>
 public sealed record RantePackageIssue(string Code, string Message, string? Path = null, string? Field = null);
 
 /// <summary>The result of parsing manifest.json.</summary>
@@ -28,7 +30,12 @@ public static partial class RanteManifest
     /// <summary>The manifest format version this library knows.</summary>
     public const int ManifestVersion = 1;
 
-    /// <summary>The permission scopes an app can request, with what each allows.</summary>
+    /// <summary>
+    /// The permission scopes an app can request, with what each allows. Since 2026-12-28 they include data the app reads or
+    /// writes through the Rante host while someone has it open: the <c>graph:</c> permissions (a Rante Graph API code, acting
+    /// for the signed-in person) and the app's own storage (<c>appdata.user</c>, <c>appdata.tenant</c>). Any other
+    /// <c>graph:</c> value is refused with permission_not_available.
+    /// </summary>
     public static readonly IReadOnlyDictionary<string, string> Scopes = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["user.read"] = "Read the signed-in person's ID and display name",
@@ -38,7 +45,23 @@ public static partial class RanteManifest
         ["notifications"] = "Show notifications in Rante",
         ["navigation"] = "Open Rante pages, and external links in a new tab",
         ["clipboard.write"] = "Write to the clipboard",
+        ["graph:me.read"] = "Read the full profile of the person using it",
+        ["graph:users.read"] = "Read the people in your company (names, email addresses, profile fields)",
+        ["graph:groups.read"] = "Read your company's groups and who is in them",
+        ["graph:departments.read"] = "Read your company's departments and who is in them",
+        ["graph:legalentities.read"] = "Read your company's legal entities",
+        ["graph:drive.read"] = "Read files in the person's Rante Drive and in storage accounts they can open",
+        ["graph:drive.write"] = "Add and change files in the person's Rante Drive and in storage accounts they can change",
+        ["appdata.user"] = "Keep its own data for each person who uses it (up to 5 MB each)",
+        ["appdata.tenant"] = "Keep its own data, shared by everyone in your company who uses it (up to 50 MB)",
     }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    // A permission that names a Rante Graph API code. Only the graph: names in Scopes are available to hosted apps.
+    private const string GraphPrefix = "graph:";
+
+    // Rante's own host. A connect origin on it, or on one of its subdomains, is refused: apps call Rante through the host
+    // bridge, never directly.
+    private const string RanteHost = "rante.com";
 
     private static readonly string[] Fields =
         ["$schema", "manifestVersion", "id", "name", "version", "description", "author", "icon", "hosting", "entryPoint", "permissions", "connect"];
@@ -163,7 +186,8 @@ public static partial class RanteManifest
     public static IReadOnlyList<RantePackageIssue> Validate(JsonElement manifest)
     {
         var errors = new List<RantePackageIssue>();
-        void Add(string field, string message) => errors.Add(new RantePackageIssue("manifest_invalid", message, null, field));
+        void Refuse(string code, string field, string message) => errors.Add(new RantePackageIssue(code, message, null, field));
+        void Add(string field, string message) => Refuse("manifest_invalid", field, message);
 
         if (manifest.ValueKind != JsonValueKind.Object)
         {
@@ -299,7 +323,11 @@ public static partial class RanteManifest
                 foreach (var scope in permissions.EnumerateArray())
                 {
                     var name = scope.ValueKind == JsonValueKind.String ? scope.GetString()! : null;
-                    if (name is null || !Scopes.ContainsKey(name))
+                    if (name is not null && !Scopes.ContainsKey(name) && name.StartsWith(GraphPrefix, StringComparison.Ordinal))
+                    {
+                        Refuse("permission_not_available", $"permissions[{index}]", $"{name} is not available to hosted apps yet.");
+                    }
+                    else if (name is null || !Scopes.ContainsKey(name))
                     {
                         Add($"permissions[{index}]", $"Unknown permission {scope.GetRawText()}. Known: {string.Join(", ", Scopes.Keys)}.");
                     }
@@ -358,6 +386,11 @@ public static partial class RanteManifest
                         Add(field, $"{text} is a local host name.");
                     }
 
+                    if (IsRanteHost(host))
+                    {
+                        Refuse("connect_host_not_allowed", field, "Rante's own addresses can't be in connect; call Rante through the host bridge.");
+                    }
+
                     if (!seen.Add(text!))
                     {
                         Add(field, $"{text} is listed twice.");
@@ -368,6 +401,16 @@ public static partial class RanteManifest
 
         return errors;
     }
+
+    /// <summary>
+    /// Whether a connect host (the name after any "*.") is rante.com or one of its subdomains, compared as the localhost
+    /// rule compares: the connect pattern admits only lower-case ASCII names with no trailing dot, so an internationalized
+    /// name is already in its punycode (xn--) form here, as browsers compare it, and a punycode label never stands for
+    /// plain ASCII. Case is ignored all the same.
+    /// </summary>
+    private static bool IsRanteHost(string host) =>
+        host.Equals(RanteHost, StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith("." + RanteHost, StringComparison.OrdinalIgnoreCase);
 
     private static JsonElement? Get(JsonElement obj, string name) => obj.TryGetProperty(name, out var value) ? value : null;
 

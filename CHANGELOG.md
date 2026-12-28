@@ -18,3 +18,9 @@
   run through the JavaScript CLI in CI too.
 - Versions and connect ports take ASCII digits only, like the CLI (.NET's `\d` matched every Unicode digit, and a
   non-ASCII port digit made `RanteManifest.Validate` throw).
+- Data permissions for hosted apps: `RanteManifest.Scopes` gains `graph:me.read`, `graph:users.read`,
+  `graph:groups.read`, `graph:departments.read`, `graph:legalentities.read`, `graph:drive.read`,
+  `graph:drive.write`, `appdata.user` and `appdata.tenant`, with the text an administrator approves. Any other
+  `graph:` permission is refused with the code `permission_not_available`.
+- A `connect` origin on `rante.com` or any of its subdomains is refused with the code `connect_host_not_allowed`:
+  apps call Rante through the host bridge.

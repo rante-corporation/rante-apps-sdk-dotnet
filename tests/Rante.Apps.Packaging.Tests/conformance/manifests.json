@@ -153,7 +153,32 @@
     { "name": "a version with an Arabic-Indic digit", "base": "bundle", "set": { "version": "1{U+0661}.0.0" }, "fields": ["version"] },
     { "name": "a version with a fullwidth digit", "base": "bundle", "set": { "version": "1.0.1{U+FF11}" }, "fields": ["version"] },
     { "name": "a prerelease with a non-ASCII digit", "base": "bundle", "set": { "version": "1.0.0-rc.{U+0662}" }, "fields": ["version"] },
-    { "name": "connect with a non-ASCII port digit", "base": "bundle", "set": { "connect": ["https://api.example.com:44{U+0663}"] }, "fields": ["connect[0]"] }
+    { "name": "connect with a non-ASCII port digit", "base": "bundle", "set": { "connect": ["https://api.example.com:44{U+0663}"] }, "fields": ["connect[0]"] },
+    {
+      "name": "every hosted-app data permission",
+      "base": "bundle",
+      "set": {
+        "permissions": [
+          "user.read", "graph:me.read", "graph:users.read", "graph:groups.read", "graph:departments.read",
+          "graph:legalentities.read", "graph:drive.read", "graph:drive.write", "appdata.user", "appdata.tenant"
+        ]
+      },
+      "fields": []
+    },
+    { "name": "hosted-app data permissions on an external app", "base": "external", "set": { "permissions": ["graph:drive.write", "appdata.tenant"] }, "fields": [] },
+    { "name": "a graph permission that is not available", "base": "bundle", "set": { "permissions": ["user.read", "graph:users.write"] }, "fields": ["permissions[1]"] },
+    { "name": "a graph permission with no API code", "base": "bundle", "set": { "permissions": ["graph:"] }, "fields": ["permissions[0]"] },
+    { "name": "a graph permission in upper case", "base": "bundle", "set": { "permissions": ["graph:Drive.read"] }, "fields": ["permissions[0]"] },
+    { "name": "an app data permission of another scope", "base": "bundle", "set": { "permissions": ["appdata.company"] }, "fields": ["permissions[0]"] },
+    { "name": "a graph permission listed twice", "base": "bundle", "set": { "permissions": ["graph:drive.read", "graph:drive.read"] }, "fields": ["permissions[1]"] },
+    { "name": "connect to rante.com", "base": "bundle", "set": { "connect": ["https://rante.com"] }, "fields": ["connect[0]"] },
+    { "name": "connect to a rante.com host", "base": "bundle", "set": { "connect": ["https://api.example.com", "https://graph.rante.com"] }, "fields": ["connect[1]"] },
+    { "name": "connect to every rante.com host", "base": "bundle", "set": { "connect": ["https://*.rante.com"] }, "fields": ["connect[0]"] },
+    { "name": "connect to a deeper rante.com host over wss", "base": "bundle", "set": { "connect": ["wss://live.eu.rante.com:8443"] }, "fields": ["connect[0]"] },
+    { "name": "connect to a punycode rante.com host", "base": "bundle", "set": { "connect": ["https://xn--bcher-kva.rante.com"] }, "fields": ["connect[0]"] },
+    { "name": "connect to a rante.com host in upper case", "base": "bundle", "set": { "connect": ["https://API.RANTE.COM"] }, "fields": ["connect[0]"] },
+    { "name": "connect to a host that ends in rante.com without a dot", "base": "bundle", "set": { "connect": ["https://notrante.com"] }, "fields": [] },
+    { "name": "connect to a host under rante.com of another domain", "base": "bundle", "set": { "connect": ["https://rante.com.example.com"] }, "fields": [] }
   ],
   "raw": [
     { "name": "a repeated property", "text": "{\"name\":\"a\",\"name\":\"b\"}", "code": "manifest_invalid_json" },
