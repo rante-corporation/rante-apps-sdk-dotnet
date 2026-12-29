@@ -132,14 +132,20 @@ foreach (var file in reader.Validation.Files)
 - `RantePackageReader.ExtractToDirectory(folder)` writes a valid package into a new or empty folder.
 - `RanteManifest.Parse(bytes)` and `RanteManifest.Validate(element)` check a `manifest.json` on its own, as for
   external apps, which are registered with their manifest alone.
+- `RanteManifest.Scopes` lists the permissions an app can ask for, with the text an administrator approves. Besides
+  the host scopes (`user.read`, `notifications`, ...) it holds the data permissions: `graph:me.read`,
+  `graph:users.read`, `graph:groups.read`, `graph:departments.read`, `graph:legalentities.read`, `graph:drive.read`,
+  `graph:drive.write` (Rante Graph data, for the person using the app), `appdata.user` and `appdata.tenant` (the
+  app's own storage). Any other `graph:` permission is refused with `permission_not_available`, and a `connect`
+  origin on `rante.com` or a subdomain of it with `connect_host_not_allowed`.
 - `RantePackagePaths.Check(path)` and `RanteFileTypes.Check(path)` are the path and file-type rules.
 - `RantePackageLimits.Default` holds the servers' limits (50 MiB package, 5000 entries, 50 MiB per file, 200 MiB
   unpacked, 64 KiB manifest, at most 200 times compression for files from 1 MiB). Pass others with
   `RantePackageLimits.Default with { MaxFileBytes = ... }`.
 
-Errors have a stable `Code` (such as `not_a_zip`, `manifest_invalid`, `path_traversal` or `compression_ratio`; the
-list is in docs/package-format.md), a `Message`, and `Path` or `Field` when they are about one file or one manifest
-field.
+Errors have a stable `Code` (such as `not_a_zip`, `manifest_invalid`, `permission_not_available`, `path_traversal` or
+`compression_ratio`; the list is in docs/package-format.md), a `Message`, and `Path` or `Field` when they are about
+one file or one manifest field.
 
 ## Example
 
