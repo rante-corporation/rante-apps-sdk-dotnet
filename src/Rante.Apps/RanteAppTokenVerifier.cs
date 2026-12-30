@@ -17,6 +17,12 @@ public static class RanteApps
 
     /// <summary>The Content-Security-Policy directive an external app's pages send so that only Rante can frame them.</summary>
     public const string FrameAncestors = "frame-ancestors https://portal.rante.com";
+
+    /// <summary>The JWKS of the keys that sign lifecycle events.</summary>
+    public const string DefaultEventJwksUrl = "https://api.rante.com/api/v1/app-events/keys";
+
+    /// <summary>The issuer (iss) of every lifecycle event.</summary>
+    public const string DefaultEventIssuer = "https://api.rante.com/app-events";
 }
 
 /// <summary>Options of <see cref="RanteAppTokenVerifier"/>.</summary>
@@ -259,15 +265,22 @@ public sealed partial class RanteAppTokenVerifier
 
         string? alg;
         string? kid;
+        string? typ;
         try
         {
             using var header = JsonDocument.Parse(Base64UrlEncoder.DecodeBytes(token[..token.IndexOf('.')]));
             alg = StringProperty(header.RootElement, "alg");
             kid = StringProperty(header.RootElement, "kid");
+            typ = StringProperty(header.RootElement, "typ");
         }
         catch (Exception e) when (e is JsonException or FormatException or ArgumentException or InvalidOperationException)
         {
             throw Invalid("The access token header cannot be read.", e);
+        }
+
+        if (RanteEventVerifier.IsEventType(typ))
+        {
+            throw Invalid("The token is a Rante lifecycle event (typ secevent+jwt), not an access token.");
         }
 
         if (alg is null || !_algorithms.Contains(alg, StringComparer.Ordinal))

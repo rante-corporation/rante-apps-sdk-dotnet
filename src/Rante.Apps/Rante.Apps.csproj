@@ -8,7 +8,7 @@
     <PackageId>Rante.Apps</PackageId>
     <Version>0.1.0</Version>
     <Authors>Rante Corporation</Authors>
-    <Description>Rante Apps server SDK for .NET: verify the access tokens Rante.getAccessToken() gives your app, on Microsoft.IdentityModel.</Description>
+    <Description>Rante Apps server SDK for .NET: verify the access tokens Rante.getAccessToken() gives your app, on Microsoft.IdentityModel, and the lifecycle events Rante sends it.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/rante-corporation/rante-apps-sdk-dotnet</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
