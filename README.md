@@ -6,6 +6,7 @@ Two libraries for the servers of Rante apps, .NET 8 or later:
   [`Rante.getAccessToken()`](https://github.com/rante-corporation/rante-apps-sdk/tree/main/packages/sdk), and tells
   you who and which tenant each request is for. Built on
   [Microsoft.IdentityModel.JsonWebTokens](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet).
+  It also checks the [lifecycle events](#lifecycle-events) Rante sends your app's server (with the BCL only).
 - **Rante.Apps.Packaging** checks `.rante` packages and `manifest.json` files with the rules Rante's servers use
   (see [Check packages](#check-packages)). No dependencies.
 
@@ -85,6 +86,71 @@ app), `Name`, `Username` (preferred_username), `Email`, `AppId` (your client ID)
 `invalid_configuration` (500). `Status` is that HTTP status and `WwwAuthenticate` the header value to send with it
 (or `null`).
 
+A lifecycle event token (header `typ` `secevent+jwt`) is never an access token: `VerifyAsync` refuses it with
+`invalid_token`.
+
+## Lifecycle events
+
+Rante tells your app's server when something changes for it in a tenant: installed, consent updated, turned off or
+on, access added or removed, uninstalled, data closed or purged, and so on. Each event is a Security Event Token
+(RFC 8417) signed with ES256 and POSTed to the endpoint registered in your listing's Events tab. The event types and
+their `data`: [docs/events.md](https://github.com/rante-corporation/rante-apps-sdk/blob/main/docs/events.md).
+`RanteEventVerifier` checks them with the BCL only (`System.Security.Cryptography`, `System.Text.Json`, `HttpClient`).
+
+```csharp
+using Rante.Apps;
+
+// One verifier per app, as a singleton: it caches Rante's event signing keys and is thread-safe.
+builder.Services.AddSingleton(new RanteEventVerifier(new RanteEventVerifierOptions
+{
+    AppId = builder.Configuration["RANTE_CLIENT_ID"]!,
+}));
+
+app.MapPost("/rante/events", async (HttpContext context, RanteEventVerifier events) =>
+{
+    using var reader = new StreamReader(context.Request.Body); // read at most 64 KiB in a real app
+    try
+    {
+        var evt = await events.VerifyAsync(await reader.ReadToEndAsync(context.RequestAborted), context.RequestAborted);
+        if (evt.Type == "app.events.verify")
+        {
+            return Results.Json(RanteEventVerifier.ChallengeResponse(evt)); // {"challenge": "..."}
+        }
+
+        // evt.Id (the same on every delivery: skip repeats), evt.Type ("app.uninstalled", ...), evt.TenantId,
+        // evt.Sequence, evt.OccurredAt and evt.Data (a JsonElement)
+        return Results.StatusCode(202);
+    }
+    catch (RanteEventException error)
+    {
+        return Results.Json(RanteEventVerifier.ErrorBody(error), statusCode: 400); // {"err": "...", "description": "..."}
+    }
+});
+```
+
+| Property | Default | |
+|---|---|---|
+| `AppId` | (required) | Your app's Application (client) ID: the audience of its events. |
+| `JwksUrl` | `https://api.rante.com/api/v1/app-events/keys` | http is accepted for localhost only, for tests. |
+| `Issuer` | `https://api.rante.com/app-events` | Compared exactly. |
+| `MaxAge` | 5 minutes (300 seconds) | How old a token's signing time (`iat`) may be. |
+| `ClockSkew` | 60 seconds | How far in the future `iat` may be. It does not extend `MaxAge`. |
+| `Timeout` | 5 seconds | For each request for the keys. |
+| `TimeProvider` | `TimeProvider.System` | The clock, for tests. |
+| `HttpClient` | a shared client | For proxies or tests. |
+
+`VerifyAsync(body)` returns a `RanteEvent` record: `Id` (jti), `Type` (without the `urn:rante:app-events:` prefix),
+`TenantId` (tid), `Sequence` (seq), `IssuedAt` (iat), `OccurredAt` (toe) and `Data` (a `JsonElement`). Rante signs
+every delivery afresh, so `IssuedAt` is recent even when the change (`OccurredAt`) is days old. The keys are kept 10
+minutes; an unknown `kid` fetches them again at most once per 30 seconds.
+
+`VerifyAsync` throws `RanteEventException` with `Err` the RFC 8935 code, decided in this order: `invalid_request`
+(the body is not a JWS, is longer than 65,536 characters, or its header is not
+`{"alg":"ES256","typ":"secevent+jwt","kid":...}`; `jku`, `x5u`, `jwk`, `x5c`, `crit` and `zip` are refused),
+`invalid_key` (no key of the JWKS has the `kid`, or the keys could not be fetched), `authentication_failed`,
+`invalid_issuer`, `invalid_audience`, then `invalid_request` for every other claim. `Description` says why; answer
+400 with `RanteEventVerifier.ErrorBody(error)`. Bad options throw `RanteAppsException` (`invalid_configuration`).
+
 ## Check packages
 
 `Rante.Apps.Packaging` applies the rules of [docs/package-format.md](https://github.com/rante-corporation/rante-apps-sdk/blob/main/docs/package-format.md)
@@ -150,7 +216,8 @@ one file or one manifest field.
 ## Example
 
 [examples/AspNetCore](examples/AspNetCore) is a complete external app on ASP.NET Core minimal APIs: a page that asks
-Rante for a token and an `/api/me` endpoint that checks it.
+Rante for a token, an `/api/me` endpoint that checks it, and `POST /rante/events`, which receives the app's lifecycle
+events (64 KiB at most; event IDs kept 7 days so that a repeated delivery is answered `202` without acting again).
 
 ```bash
 cd examples/AspNetCore
@@ -166,8 +233,9 @@ Rante opens external apps from an `https://` address, so register the server beh
 dotnet test
 ```
 
-`tests/Rante.Apps.Tests/conformance/tokens.json` is a copy of
-[conformance/tokens.json](https://github.com/rante-corporation/rante-apps-sdk/blob/main/conformance/tokens.json): the
+`tests/Rante.Apps.Tests/conformance/tokens.json` and `tests/Rante.Apps.Tests/conformance/events.json` are copies of
+[conformance/tokens.json](https://github.com/rante-corporation/rante-apps-sdk/blob/main/conformance/tokens.json) and
+[conformance/events.json](https://github.com/rante-corporation/rante-apps-sdk/blob/main/conformance/events.json): the
 cases every server SDK passes. The tests sign them with keys generated for the run and answer the key requests in
 process; nothing leaves the machine.
 

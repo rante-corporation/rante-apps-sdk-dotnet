@@ -133,6 +133,27 @@ public sealed class VerifierTests
         Assert.Equal(Cases.UserId, principal.UserId);
     }
 
+    [Theory]
+    [InlineData("secevent+jwt")]
+    [InlineData("application/secevent+jwt")]
+    [InlineData("SecEvent+JWT")]
+    [InlineData("APPLICATION/SECEVENT+JWT")]
+    public async Task LifecycleEventTokensAreRefused(string typ)
+    {
+        var token = Cases.BuildToken(new JsonObject { ["header"] = new JsonObject { ["typ"] = typ } }, _login, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        var error = await Assert.ThrowsAsync<RanteAppsException>(() => Verifier().VerifyAsync(token));
+        Assert.Equal("invalid_token", error.Code);
+    }
+
+    [Theory]
+    [InlineData("JWT")]
+    [InlineData("at+jwt")]
+    public async Task OtherTypValuesAreAccepted(string typ)
+    {
+        var token = Cases.BuildToken(new JsonObject { ["header"] = new JsonObject { ["typ"] = typ } }, _login, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        Assert.Equal(Cases.TenantId, (await Verifier().VerifyAsync(token)).TenantId);
+    }
+
     [Fact]
     public async Task ThePrincipalCarriesTheClaims()
     {

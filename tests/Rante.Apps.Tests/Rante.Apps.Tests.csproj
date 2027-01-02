@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <None Update="conformance\tokens.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="conformance\events.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

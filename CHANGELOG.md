@@ -24,3 +24,15 @@
   `graph:` permission is refused with the code `permission_not_available`.
 - A `connect` origin on `rante.com` or any of its subdomains is refused with the code `connect_host_not_allowed`:
   apps call Rante through the host bridge.
+- Lifecycle events (docs/events.md of rante-apps-sdk), with the BCL only: `RanteEventVerifier` checks the Security
+  Event Tokens Rante POSTs to an app's events endpoint (ES256 only, `typ` `secevent+jwt`, no `jku` / `x5u` / `jwk` /
+  `x5c` / `crit` / `zip`, no repeated members, keys by `kid` from Rante's JWKS kept 10 minutes with one refetch per
+  30 seconds, `iss`, `aud`, `iat` age and skew, `jti`, `toe`, `tid`, `seq`, exactly one `urn:rante:app-events:`
+  event) and returns a `RanteEvent`, or throws `RanteEventException` carrying the RFC 8935 `Err`.
+  `RanteEventVerifier.ChallengeResponse` answers `app.events.verify`; `RanteEventVerifier.ErrorBody` builds the 400
+  body. `RanteEventVerifierOptions` (with an injectable `TimeProvider` and `HttpClient`),
+  `RanteApps.DefaultEventJwksUrl`, `RanteApps.DefaultEventIssuer`.
+- `RanteAppTokenVerifier` refuses tokens whose header `typ` is `secevent+jwt` (with or without `application/`, in any
+  case) as `invalid_token`.
+- Passes the shared lifecycle event cases (conformance/events.json). The example app receives events at
+  `POST /rante/events`.
